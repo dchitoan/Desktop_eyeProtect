@@ -11,14 +11,22 @@ import os
 import sys
 import winreg
 import random
+import json
 
 DEFAULT_TIME_MINUTES = 20 # Minutes
+CONFIG_FILE = "eyerest_config.json"
 
 class EyeRestApp:
-    def __init__(self, total_minutes=DEFAULT_TIME_MINUTES):
+    def __init__(self, total_minutes=None):
         # Hidden root for Tkinter (must run in main thread)
         self.root = tk.Tk()
         self.root.withdraw()
+
+        # Load saved settings or use default
+        if total_minutes is None:
+            saved_settings = self.load_settings()
+            total_minutes = saved_settings.get('total_minutes', DEFAULT_TIME_MINUTES)
+            print(f"Loaded settings: {saved_settings}, using total_minutes: {total_minutes}")
 
         self.minutes_left = total_minutes
         self.total_minutes = total_minutes
@@ -32,6 +40,30 @@ class EyeRestApp:
         self.idiom_lines = self.load_lines("idioms.txt")
 
         self.startup_enabled = is_in_startup()
+
+    def load_settings(self):
+        """Load settings from config file"""
+        config_path = get_resource_path(CONFIG_FILE)
+        try:
+            if os.path.exists(config_path):
+                with open(config_path, 'r', encoding='utf-8') as f:
+                    return json.load(f)
+        except Exception as e:
+            print(f"Error loading config: {e}")
+        return {}
+
+    def save_settings(self):
+        """Save current settings to config file"""
+        config_path = get_resource_path(CONFIG_FILE)
+        try:
+            settings = {
+                'total_minutes': self.total_minutes
+            }
+            with open(config_path, 'w', encoding='utf-8') as f:
+                json.dump(settings, f, indent=2)
+            print(f"Settings saved to {config_path}: {settings}")
+        except Exception as e:
+            print(f"Error saving config: {e}")
 
     def toggle_startup(self, icon=None, item=None):
         if self.startup_enabled:
@@ -101,7 +133,7 @@ class EyeRestApp:
             # Center the popup
             screen_width = win.winfo_screenwidth()
             screen_height = win.winfo_screenheight()
-            width, height = int(screen_width * 0.5), int(screen_height * 0.5)
+            width, height = int(screen_width * 1.0), int(screen_height * 1.0)
             x = int((screen_width // 2) - (width // 2))
             y = int((screen_height // 2) - (height // 2))
             win.geometry(f"{width}x{height}+{x}+{y}")
@@ -196,11 +228,13 @@ class EyeRestApp:
                                                parent=self.root)
             if new_time:
                 self.total_minutes = new_time
+                self.save_settings()  # Save the new setting
                 self.reset_timer()
 
         self.root.after(0, ask_new_time)
 
     def quit_app(self, icon=None, item=None):
+        self.save_settings()  # Save current settings before quitting
         self.running = False
         if self.icon:
             self.icon.stop()
